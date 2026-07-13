@@ -1,0 +1,122 @@
+name: ENI Screenshot Capture
+
+on:
+  workflow_dispatch:
+    inputs:
+      url:
+        description: 'URL to capture'
+        required: true
+      wait_time:
+        description: 'Wait time in seconds (for JS to load)'
+        required: false
+        default: '5'
+
+jobs:
+  capture:
+    runs-on: ubuntu-latest
+    
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+      
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      
+      - name: Install dependencies
+        run: |
+          npm init -y
+          npm install puppeteer
+      
+      - name: Capture screenshot
+        id: capture
+        run: |
+          cat > capture.js << 'JSEOF'
+          const puppeteer = require('puppeteer');
+          
+          async function capturePage(url, waitTime) {
+            const browser = await puppeteer.launch({
+              headless: 'new',
+              args: [
+                '--no-sandbox',
+                '--disable-setuid-sandbox',
+                '--disable-dev-shm-usage',
+                '--disable-accelerated-2d-canvas',
+                '--no-first-run',
+                '--no-zygote',
+                '--single-process',
+                '--disable-gpu'
+              ]
+            });
+            
+            const page = await browser.newPage();
+            
+            // Set viewport
+            await page.setViewport({ width: 1920, height: 1080 });
+            
+            // Set user agent
+            await page.setUserAgent('Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36');
+            
+            console.log(`Navigating to: ${url}`);
+            
+            try {
+              // Navigate to URL with timeout
+              await page.goto(url, { 
+                waitUntil: 'networkidle2',
+                timeout: 60000
+              });
+              
+              console.log('Page loaded, waiting for content...');
+              
+              // Wait additional time for JS to execute
+              await new Promise(resolve => setTimeout(resolve, waitTime * 1000));
+              
+              // Get page title
+              const title = await page.title();
+              console.log(`Page title: ${title}`);
+              
+              // Take screenshot
+              await page.screenshot({ 
+                path: '/tmp/screenshot.png',
+                fullPage: false
+              });
+              
+              console.log('Screenshot saved!');
+              
+              // Get page content
+              const content = await page.content();
+              require('fs').writeFileSync('/tmp/page_content.html', content);
+              
+              console.log('Page content saved!');
+              
+            } catch (error) {
+              console.error('Error:', error.message);
+            }
+            
+            await browser.close();
+          }
+          
+          const url = process.argv[2] || 'https://example.com';
+          const waitTime = parseInt(process.argv[3]) || 5;
+          
+          capturePage(url, waitTime);
+          JSEOF
+          
+          echo "Script created!"
+          
+      - name: Run capture script
+        run: |
+          node capture.js "${{ github.event.inputs.url }}" "${{ github.event.inputs.wait_time }}"
+      
+      - name: Upload screenshot
+        uses: actions/upload-artifact@v4
+        with:
+          name: screenshot
+          path: /tmp/screenshot.png
+      
+      - name: Upload page content
+        uses: actions/upload-artifact@v4
+        with:
+          name: page-content
+          path: /tmp/page_content.html
