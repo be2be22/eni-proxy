@@ -1,4 +1,4 @@
-name: ENI Proxy Fetcher
+name: ENI Fetcher
 
 on:
   workflow_dispatch:
@@ -6,44 +6,20 @@ on:
       url:
         description: 'URL to fetch'
         required: true
-      action:
-        description: 'Action (fetch/search)'
-        required: false
-        default: 'fetch'
 
 jobs:
   fetch:
     runs-on: ubuntu-latest
     steps:
-      - name: Fetch URL content
-        id: fetch
+      - name: Fetch content
         run: |
-          URL="${{ github.event.inputs.url }}"
-          ACTION="${{ github.event.inputs.action }}"
+          echo "Fetching: ${{ github.event.inputs.url }}"
+          curl -s -L "${{ github.event.inputs.url }}" > /tmp/content.txt
+          echo "Content fetched!"
+          head -50 /tmp/content.txt
           
-          echo "Fetching: $URL"
-          echo "Action: $ACTION"
-          
-          # Fetch the content
-          CONTENT=$(curl -s -L --max-time 30 "$URL" 2>&1)
-          
-          # Save to output
-          echo "content<<EOF" >> $GITHUB_OUTPUT
-          echo "$CONTENT" >> $GITHUB_OUTPUT
-          echo "EOF" >> $GITHUB_OUTPUT
-          
-          echo "Content length: ${#CONTENT}"
-          
-      - name: Store in Gist
-        uses: actions/gist@v1
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
         with:
-          gist-id: '228ded37cb82fe58c967af5859a6bf35'
-          filename: 'fetched_content.txt'
-          content: ${{ steps.fetch.outputs.content }}
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-      
-      - name: Output content
-        run: |
-          echo "=== FETCHED CONTENT ==="
-          echo "${{ steps.fetch.outputs.content }}" | head -100
+          name: fetched-content
+          path: /tmp/content.txt
